@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { User } from "@supabase/supabase-js";
+import { signInWithPassword as signIn, signOut as signOutUser, signUpWithGroup } from "@/lib/auth-actions";
 
 export type AuthStatus = "anonymous" | "pending" | "approved";
 
@@ -113,13 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, [])
 
     const signInWithPassword = async (email: string, pass: string) => {
-        const { error } = await supabase.auth.signInWithPassword({
-            email,
-            password: pass,
-        });
-
-        if (error) throw error;
-
+        await signIn(email, pass);
         await refreshAuth();
     };
 
@@ -140,38 +135,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         groupName?: string;
         inviteCode?: string;
     }) => {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-            email, 
-            password: pass,
-            options: {
-                data: {
-                    name,
-                    onboarding: mode,
-                    group_name: groupName || "",
-                    invite_code: inviteCode || "",
-                }
-            }
-        });
-
-        if (signUpError || !data.user) throw signUpError || new Error("Erro ao criar conta de usuário.");
-
-        const { error: profileError } = await supabase
-            .from("profiles")
-            .update({
-                primary_position: position as "goalkeeper" | "defender" | "midfielder" | "forward",
-            })
-            .eq("id", data.user.id);
-
-        if (profileError) throw profileError;
-
-        const { error: rpcError } = await (supabase.rpc as any)("complete_onboarding");
-        if (rpcError) throw rpcError;
-
+        await signUpWithGroup({ email, password: pass, name, position, mode, groupName, inviteCode });
         await refreshAuth();
     };
 
     const signOut = async () => {
-        await supabase.auth.signOut();
+        await signOutUser();
         setUser(null);
         setProfile(null);
         setMembership(null);

@@ -27,19 +27,13 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { drawTeams, type DrawPlayer, type DrawTeam } from "@/lib/team-draw";
 
 // ============= Dados mockados =============
 
-type Pos = "Goleiro" | "Defensor" | "Meia" | "Atacante" | "Linha" | string;
-
-type Player = {
-  name: string;
-  pos: Pos;
-  rating: number;
-  guest?: boolean;
-};
-
-const TEAM_LETTERS = ["A", "B", "C", "D"];
+type Pos = DrawPlayer["pos"];
+type Player = DrawPlayer;
+type Team = DrawTeam;
 
 const TEAM_THEMES = [
   {
@@ -77,65 +71,6 @@ const PER_TEAM_OPTIONS = [5, 6, 7, 8, 9];
 
 // ============= Lógica do sorteio =============
 
-type Team = {
-  letter: string;
-  players: Player[];
-  avg: number;
-};
-
-function drawTeams(teamCount: number, perTeam: number, all: Player[]): Team[] {
-  const capacity = teamCount * perTeam;
-  const pool = all.slice(0, capacity);
-
-  const teams: { players: Player[] }[] = Array.from({ length: teamCount }, () => ({
-    players: [] as Player[],
-  }));
-
-  // 1. Garante um goleiro em cada time quando possível.
-  const keepers = pool.filter((p) => p.pos === "Goleiro");
-  keepers.forEach((k, i) => {
-    const team = teams[i % teamCount];
-    if (team && team.players.length < perTeam) team.players.push(k);
-  });
-
-  // 2. Rascunho invertido (snake) dos demais, sempre para o time com a menor média.
-  const others = pool
-    .filter((p) => p.pos !== "Goleiro")
-    .map((p) => ({ player: p, key: p.rating + Math.random() * 0.9 }))
-    .sort((a, b) => b.key - a.key);
-
-  for (const { player } of others) {
-    let target: { players: Player[] } | null = null;
-    let targetAvg = 0;
-    for (const t of teams) {
-      if (t.players.length >= perTeam) continue;
-      const avg = t.players.length
-        ? t.players.reduce((s, p) => s + p.rating, 0) / t.players.length
-        : 0;
-      if (
-        target === null ||
-        t.players.length < target.players.length ||
-        (t.players.length === target.players.length && avg < targetAvg)
-      ) {
-        target = t;
-        targetAvg = avg;
-      }
-    }
-    if (!target) break;
-    target.players.push(player);
-  }
-
-  return teams.map((t, i) => {
-    const players = [...t.players].sort((a, b) => {
-      if (a.pos !== b.pos) return a.pos === "Goleiro" ? -1 : 1;
-      return b.rating - a.rating;
-    });
-    const avg = players.length
-      ? players.reduce((s, p) => s + p.rating, 0) / players.length
-      : 0;
-    return { letter: TEAM_LETTERS[i] ?? String.fromCharCode(65 + i), players, avg };
-  });
-}
 
 async function copyToClipboard(text: string): Promise<boolean> {
   try {

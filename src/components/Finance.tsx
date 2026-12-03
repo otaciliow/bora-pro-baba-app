@@ -44,6 +44,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { formatBRL, formatDateToMonthLabel as formatPaymentMonth } from "@/lib/finance";
 
 type Status = "aprovado" | "analise" | "pendente";
 
@@ -84,20 +85,8 @@ const STATUS_META: Record<
 
 // ============= Utilidades =============
 
-function formatBRL(value: number): string {
-  const [int, dec] = value.toFixed(2).split(".");
-  const grouped = (int ?? "0").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return `R$ ${grouped},${dec ?? "00"}`;
-}
-
 function formatDateToMonthLabel(dateString: string): string {
-  if (!dateString) return CURRENT_MONTH;
-  if (!dateString.includes("-")) return dateString;
-
-  const [year, monthNum] = dateString.split("-");
-  const dateObj = new Date(Number(year), Number(monthNum) - 1, 1);
-  const monthName = dateObj.toLocaleString("pt-BR", { month: "long" });
-  return `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${year}`;
+  return formatPaymentMonth(dateString, CURRENT_MONTH);
 }
 
 // function parseMonthLabelToDate(monthLabel: string): string {

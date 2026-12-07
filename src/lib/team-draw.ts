@@ -13,6 +13,8 @@ export type DrawTeam = {
   avg: number;
 };
 
+const MAX_SAME_POSITION_PER_TEAM = 3;
+
 export function drawTeams(
   teamCount: number,
   perTeam: number,
@@ -34,6 +36,9 @@ export function drawTeams(
       ? players.reduce((sum, item) => sum + item.rating, 0) / players.length
       : 0;
 
+  const countPosition = (players: DrawPlayer[], pos: DrawPosition) =>
+    players.filter((p) => p.pos === pos).length;
+
   const overallAvg = totalPlayers ? getAvg(pool) : 0;
 
   const teams: { players: DrawPlayer[]; capacity: number }[] = Array.from(
@@ -44,19 +49,31 @@ export function drawTeams(
     }),
   );
 
-  const assignGroup = (predicate: (player: DrawPlayer) => boolean) => {
+  const assignGroup = (
+    predicate: (player: DrawPlayer) => boolean,
+    respectPositionCap: boolean,
+  ) => {
     const group = pool
       .filter(predicate)
       .map((player) => ({ player, key: player.rating + random() * 0.9 }))
       .sort((a, b) => b.key - a.key);
 
     for (const { player } of group) {
+      const eligibleTeams = teams.filter((team) => {
+        if (team.players.length >= team.capacity) return false;
+        if (!respectPositionCap) return true;
+        return countPosition(team.players, player.pos) < MAX_SAME_POSITION_PER_TEAM;
+      });
+
+      const candidates =
+        eligibleTeams.length > 0
+          ? eligibleTeams
+          : teams.filter((team) => team.players.length < team.capacity);
+
       let bestTeam: (typeof teams)[number] | null = null;
       let bestScore = Infinity;
 
-      for (const team of teams) {
-        if (team.players.length >= team.capacity) continue;
-
+      for (const team of candidates) {
         const nextPlayers = [...team.players, player];
         const nextAvg = getAvg(nextPlayers);
         const distFromOverall = Math.abs(nextAvg - overallAvg);
@@ -73,8 +90,8 @@ export function drawTeams(
     }
   };
 
-  assignGroup((player) => player.pos === "Goleiro");
-  assignGroup((player) => player.pos !== "Goleiro");
+  assignGroup((player) => player.pos === "Goleiro", false);
+  assignGroup((player) => player.pos !== "Goleiro", true);
 
   const activeTeams = teams.filter((team) => team.capacity > 0);
   const getSpread = () => {
@@ -102,6 +119,22 @@ export function drawTeams(
               continue;
             }
 
+            if (playerA.pos !== playerB.pos) {
+              const nextA = [...teamA.players];
+              const nextB = [...teamB.players];
+              nextA[idxA] = playerB;
+              nextB[idxB] = playerA;
+
+              const exceedsCapA =
+                playerB.pos !== "Goleiro" &&
+                countPosition(nextA, playerB.pos) > MAX_SAME_POSITION_PER_TEAM;
+              const exceedsCapB =
+                playerA.pos !== "Goleiro" &&
+                countPosition(nextB, playerA.pos) > MAX_SAME_POSITION_PER_TEAM;
+
+              if (exceedsCapA || exceedsCapB) continue;
+            }
+
             teamA.players[idxA] = playerB;
             teamB.players[idxB] = playerA;
 
@@ -121,9 +154,25 @@ export function drawTeams(
     if (!improved) break;
   }
 
+  const positionOrder = (pos: DrawPosition): number => {
+    switch (pos) {
+      case "Goleiro":
+        return 0;
+      case "Defensor":
+        return 1;
+      case "Meia":
+        return 2;
+      case "Atacante":
+        return 3;
+      default:
+        return 4;
+    }
+  };
+
   return teams.map((team, index) => {
     const players = [...team.players].sort((a, b) => {
-      if (a.pos !== b.pos) return a.pos === "Goleiro" ? -1 : 1;
+      const orderDiff = positionOrder(a.pos) - positionOrder(b.pos);
+      if (orderDiff !== 0) return orderDiff;
       return b.rating - a.rating;
     });
     const avg = getAvg(players);

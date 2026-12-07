@@ -28,72 +28,90 @@ export function drawTeams(
     throw new Error("O número de atletas por time deve ser positivo.");
   }
 
-  const pool = all.slice(0, teamCount * perTeam);
-  const totalPlayers = pool.length;
+  const keepers = all.filter((player) => player.pos === "Goleiro").slice(0, teamCount);
+  const outfieldPool = all
+    .filter((player) => player.pos !== "Goleiro")
+    .slice(0, teamCount * perTeam);
+
+  const consideredPool = [...keepers, ...outfieldPool];
 
   const getAvg = (players: DrawPlayer[]) =>
     players.length
       ? players.reduce((sum, item) => sum + item.rating, 0) / players.length
       : 0;
 
+  const countOutfield = (players: DrawPlayer[]) =>
+    players.filter((player) => player.pos !== "Goleiro").length;
+
   const countPosition = (players: DrawPlayer[], pos: DrawPosition) =>
-    players.filter((p) => p.pos === pos).length;
+    players.filter((player) => player.pos === pos).length;
 
-  const overallAvg = totalPlayers ? getAvg(pool) : 0;
+  const overallAvg = consideredPool.length ? getAvg(consideredPool) : 0;
 
-  const teams: { players: DrawPlayer[]; capacity: number }[] = Array.from(
+  const teams: { players: DrawPlayer[]; outfieldCapacity: number }[] = Array.from(
     { length: teamCount },
     (_, index) => ({
       players: [],
-      capacity: Math.max(0, Math.min(perTeam, totalPlayers - index * perTeam)),
+      outfieldCapacity: Math.max(
+        0,
+        Math.min(perTeam, outfieldPool.length - index * perTeam),
+      ),
     }),
   );
 
-  const assignGroup = (
-    predicate: (player: DrawPlayer) => boolean,
-    respectPositionCap: boolean,
-  ) => {
-    const group = pool
-      .filter(predicate)
-      .map((player) => ({ player, key: player.rating + random() * 0.9 }))
-      .sort((a, b) => b.key - a.key);
+  const shuffledKeepers = keepers
+    .map((player) => ({ player, key: player.rating + random() * 0.9 }))
+    .sort((a, b) => b.key - a.key);
 
-    for (const { player } of group) {
-      const eligibleTeams = teams.filter((team) => {
-        if (team.players.length >= team.capacity) return false;
-        if (!respectPositionCap) return true;
-        return countPosition(team.players, player.pos) < MAX_SAME_POSITION_PER_TEAM;
-      });
+  for (const { player } of shuffledKeepers) {
+    const activeWithoutKeeper = teams.filter(
+      (team) => team.outfieldCapacity > 0 && countPosition(team.players, "Goleiro") === 0,
+    );
+    const fallbackWithoutKeeper = teams.filter(
+      (team) => countPosition(team.players, "Goleiro") === 0,
+    );
 
-      const candidates =
-        eligibleTeams.length > 0
-          ? eligibleTeams
-          : teams.filter((team) => team.players.length < team.capacity);
+    const target = activeWithoutKeeper[0] ?? fallbackWithoutKeeper[0];
+    if (!target) break;
+    target.players.push(player);
+  }
 
-      let bestTeam: (typeof teams)[number] | null = null;
-      let bestScore = Infinity;
+  const shuffledOutfield = outfieldPool
+    .map((player) => ({ player, key: player.rating + random() * 0.9 }))
+    .sort((a, b) => b.key - a.key);
 
-      for (const team of candidates) {
-        const nextPlayers = [...team.players, player];
-        const nextAvg = getAvg(nextPlayers);
-        const distFromOverall = Math.abs(nextAvg - overallAvg);
-        const score = distFromOverall + nextAvg * 0.01 + team.players.length * 0.001;
+  for (const { player } of shuffledOutfield) {
+    const eligibleTeams = teams.filter(
+      (team) =>
+        countOutfield(team.players) < team.outfieldCapacity &&
+        countPosition(team.players, player.pos) < MAX_SAME_POSITION_PER_TEAM,
+    );
 
-        if (score < bestScore) {
-          bestScore = score;
-          bestTeam = team;
-        }
+    const candidates =
+      eligibleTeams.length > 0
+        ? eligibleTeams
+        : teams.filter((team) => countOutfield(team.players) < team.outfieldCapacity);
+
+    let bestTeam: (typeof teams)[number] | null = null;
+    let bestScore = Infinity;
+
+    for (const team of candidates) {
+      const nextPlayers = [...team.players, player];
+      const nextAvg = getAvg(nextPlayers);
+      const distFromOverall = Math.abs(nextAvg - overallAvg);
+      const score = distFromOverall + nextAvg * 0.01 + countOutfield(team.players) * 0.001;
+
+      if (score < bestScore) {
+        bestScore = score;
+        bestTeam = team;
       }
-
-      if (!bestTeam) break;
-      bestTeam.players.push(player);
     }
-  };
 
-  assignGroup((player) => player.pos === "Goleiro", false);
-  assignGroup((player) => player.pos !== "Goleiro", true);
+    if (!bestTeam) break;
+    bestTeam.players.push(player);
+  }
 
-  const activeTeams = teams.filter((team) => team.capacity > 0);
+  const activeTeams = teams.filter((team) => team.players.length > 0);
   const getSpread = () => {
     const avgs = activeTeams.map((team) => getAvg(team.players));
     return Math.max(...avgs) - Math.min(...avgs);

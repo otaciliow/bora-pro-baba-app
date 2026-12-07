@@ -474,7 +474,7 @@ function TeamCard({
               Time {team.letter}
             </CardTitle>
             <CardDescription className="mt-1 text-xs">
-              {team.players.length}/{perTeam} atletas
+              {team.players.length > perTeam ? perTeam : team.players.length}/{perTeam} atletas de linha
             </CardDescription>
           </div>
           <div className="rounded-xl border border-border bg-background px-2.5 py-1.5 text-center">

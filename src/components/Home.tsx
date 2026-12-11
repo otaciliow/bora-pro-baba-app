@@ -388,7 +388,7 @@ function AttendanceList({
 
     return list;
   }, [presences, guests, currentUserId])
-  const confirmedCount = allPlayers.length;
+  const confirmedCount = allPlayers.filter((p) => p.group !== "Goleiros").length;
   const pct = Math.min(100, Math.round((confirmedCount / maxSlots) * 100));
 
   const byGroup = useMemo(() => {
@@ -416,7 +416,7 @@ function AttendanceList({
                 <span className="text-muted-foreground">/{maxSlots}</span>
               </p>
               <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                confirmados
+                confirmados (Linha)
               </p>
             </div>
           </div>
@@ -424,7 +424,7 @@ function AttendanceList({
             <Progress value={pct} className="h-2.5" />
             <p className="text-xs text-muted-foreground">
               {maxSlots - confirmedCount > 0
-                ? `Ainda cabem ${maxSlots - confirmedCount} atletas — chama a galera!`
+                ? `Ainda cabem ${maxSlots - confirmedCount} atletas de linha — chama a galera!`
                 : "Baba lotado! ⚽"}
             </p>
           </div>

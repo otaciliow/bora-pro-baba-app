@@ -360,6 +360,8 @@ function AttendanceList({
   currentUserId?: string | null | undefined;
   currentUserName?: string | null | undefined;
 }) {
+  const [copied, setCopied] = useState(false);
+
   const presences = participants?.presences || [];
   const guests = participants?.guests || [];
   const allPlayers = useMemo(() => {
@@ -403,17 +405,39 @@ function AttendanceList({
     }));
   }, [allPlayers]);
 
+  const handleCopyList = async () => {
+    if (allPlayers.length === 0) {
+      toast.info("Nenhum atleta confirmado para copiar.")
+      return;
+    }
+
+    const formattedNames = allPlayers.map((player, index) => `${index + 1}. ${player.name}`).join("\n");
+    const textToCopy = `⚽ *Lista do Baba*\n\n${formattedNames}`;
+
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopied(true);
+      toast.success("Lista de confirmados copiada!");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Não foi possível copiar a lista.");
+    }
+  }
+
   return (
     <section>
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div onClick={copied ? undefined : handleCopyList} className={copied ? "cursor-default" : "cursor-pointer"}>
               <CardTitle className="flex items-center gap-2 font-display text-3xl tracking-wide">
                 <Users className="h-6 w-6 text-primary" />
                 Quem Cola
               </CardTitle>
-              <CardDescription>Lista de presença do próximo baba</CardDescription>
+              <div className="md:flex md:gap-2">
+                <CardDescription>Lista de presença do próximo baba</CardDescription>
+                <CardDescription>(clique aqui para copiar!)</CardDescription>
+              </div>
             </div>
             <div className="text-right">
               <p className="font-display text-2xl leading-none text-primary">

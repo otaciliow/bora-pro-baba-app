@@ -17,7 +17,7 @@ posição e nota.
 - Consultar mensalidade e chave PIX.
 - Informar pagamentos e acompanhar seu histórico.
 - Participar por meio de um link público de convidado.
-- Sortear times considerando posição e nota e copiar a escalação.
+- Sortear times considerando posição e nota (goleiros separados dos jogadores de linha) e copiar a escalação.
 
 ### Diretoria
 
@@ -30,6 +30,16 @@ posição e nota.
 - Configurar mensalidade e chave PIX.
 - Aprovar ou rejeitar pagamentos.
 - Avaliar atletas para o sorteio de times.
+
+## Regras do sorteio
+
+A função `drawTeams` (`src/lib/team-draw.ts`) distribui os atletas confirmados seguindo estas regras:
+
+- **Goleiros fora do limite por time:** o parâmetro `perTeam` (padrão: 8) conta apenas jogadores de linha. Cada time recebe no máximo 1 goleiro, limitado ao número de times, e ele não ocupa vaga de linha. Exemplo: 1 goleiro + 8 na linha = 9 atletas.
+- **Preenchimento sequencial:** os times são completados na ordem A → B → C → D. Um time só recebe jogadores depois que os anteriores atingem `perTeam`, então times excedentes podem ficar vazios.
+- **Limite por posição:** no máximo 3 atletas da mesma posição de linha por time. Se a proporção de inscritos impossibilitar o limite, ele é relaxado.
+- **Equilíbrio técnico:** a distribuição inicial considera a nota média do grupo, com um pequeno fator aleatório. Depois, trocas entre times (goleiro com goleiro, linha com linha) reduzem a diferença entre a maior e a menor média.
+- **Ordem da escalação:** dentro de cada time, Goleiro → Defensor → Meia → Atacante → demais (Linha), com desempate por nota decrescente.
 
 ## Stack
 

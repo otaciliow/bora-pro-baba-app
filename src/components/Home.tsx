@@ -133,6 +133,11 @@ export default function Home() {
       toast.success(confirming ? "Presença confirmada! ⚽" : "Presença cancelada.")
     },
     onError: (err: any) => {
+      if (err?.message?.includes("outfield_limit_reached")) {
+        toast.warning("As vagas de linha já foram preenchidas!");
+        queryClient.invalidateQueries({ queryKey: ["match-participants"] });
+        return;
+      }
       toast.error(`Erro ao atualizar presença: ${err.message}`);
     },
   });
@@ -355,6 +360,8 @@ function AttendanceList({
   currentUserId?: string | null | undefined;
   currentUserName?: string | null | undefined;
 }) {
+  const [copied, setCopied] = useState(false);
+
   const presences = participants?.presences || [];
   const guests = participants?.guests || [];
   const allPlayers = useMemo(() => {
@@ -388,7 +395,7 @@ function AttendanceList({
 
     return list;
   }, [presences, guests, currentUserId])
-  const confirmedCount = allPlayers.length;
+  const confirmedCount = allPlayers.filter((p) => p.group !== "Goleiros").length;
   const pct = Math.min(100, Math.round((confirmedCount / maxSlots) * 100));
 
   const byGroup = useMemo(() => {
@@ -398,17 +405,39 @@ function AttendanceList({
     }));
   }, [allPlayers]);
 
+  const handleCopyList = async () => {
+    if (allPlayers.length === 0) {
+      toast.info("Nenhum atleta confirmado para copiar.")
+      return;
+    }
+
+    const formattedNames = allPlayers.map((player, index) => `${index + 1}. ${player.name}`).join("\n");
+    const textToCopy = `⚽ *Lista do Baba*\n\n${formattedNames}`;
+
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopied(true);
+      toast.success("Lista de confirmados copiada!");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Não foi possível copiar a lista.");
+    }
+  }
+
   return (
     <section>
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div onClick={copied ? undefined : handleCopyList} className={copied ? "cursor-default" : "cursor-pointer"}>
               <CardTitle className="flex items-center gap-2 font-display text-3xl tracking-wide">
                 <Users className="h-6 w-6 text-primary" />
                 Quem Cola
               </CardTitle>
-              <CardDescription>Lista de presença do próximo baba</CardDescription>
+              <div className="md:flex md:gap-2">
+                <CardDescription>Lista de presença do próximo baba</CardDescription>
+                <CardDescription>(clique aqui para copiar!)</CardDescription>
+              </div>
             </div>
             <div className="text-right">
               <p className="font-display text-2xl leading-none text-primary">
@@ -416,7 +445,7 @@ function AttendanceList({
                 <span className="text-muted-foreground">/{maxSlots}</span>
               </p>
               <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                confirmados
+                confirmados (Linha)
               </p>
             </div>
           </div>
@@ -424,7 +453,7 @@ function AttendanceList({
             <Progress value={pct} className="h-2.5" />
             <p className="text-xs text-muted-foreground">
               {maxSlots - confirmedCount > 0
-                ? `Ainda cabem ${maxSlots - confirmedCount} atletas — chama a galera!`
+                ? `Ainda cabem ${maxSlots - confirmedCount} atletas de linha — chama a galera!`
                 : "Baba lotado! ⚽"}
             </p>
           </div>

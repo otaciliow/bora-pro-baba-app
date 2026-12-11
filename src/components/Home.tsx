@@ -133,6 +133,11 @@ export default function Home() {
       toast.success(confirming ? "Presença confirmada! ⚽" : "Presença cancelada.")
     },
     onError: (err: any) => {
+      if (err?.message?.includes("outfield_limit_reached")) {
+        toast.warning("As vagas de linha já foram preenchidas!");
+        queryClient.invalidateQueries({ queryKey: ["match-participants"] });
+        return;
+      }
       toast.error(`Erro ao atualizar presença: ${err.message}`);
     },
   });

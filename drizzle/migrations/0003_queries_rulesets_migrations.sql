@@ -177,3 +177,130 @@ CREATE POLICY "Permitir exclusão em match_guests para autenticados"
 ON public.match_guests
 FOR DELETE
 USING (true);
+
+-- Central function for validating total capacity (athletes + approved visitors)
+CREATE OR REPLACE FUNCTION public.validate_match_total_capacity(
+  p_match_id uuid,
+  p_exclude_presence_id uuid DEFAULT NULL,
+  p_exclude_guest_id uuid DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_max_players integer;
+  v_is_open boolean;
+  v_presences_count integer;
+  v_guests_count integer;
+  v_total_count integer;
+BEGIN
+  SELECT max_players, is_open
+    INTO v_max_players, v_is_open
+    FROM public.matches
+   WHERE id = p_match_id
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Match % not found.', p_match_id
+      USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_is_open IS FALSE THEN
+    RAISE EXCEPTION 'Registration for this match is closed.'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_max_players IS NOT NULL THEN
+    SELECT COUNT(*)
+      INTO v_presences_count
+      FROM public.match_presences
+     WHERE match_id = p_match_id
+       AND (p_exclude_presence_id IS NULL OR id <> p_exclude_presence_id);
+
+    SELECT COUNT(*)
+      INTO v_guests_count
+      FROM public.match_guests
+     WHERE match_id = p_match_id
+       AND status = 'approved'
+       AND (p_exclude_guest_id IS NULL OR id <> p_exclude_guest_id);
+
+    v_total_count := v_presences_count + v_guests_count;
+
+    IF v_total_count >= v_max_players THEN
+      RAISE EXCEPTION 'The total limit of % participants has been reached for this match.', v_max_players
+        USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+END;
+$$;
+
+-- Trigger function for match_presences
+CREATE OR REPLACE FUNCTION public.enforce_capacity_on_match_presences()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.match_id = NEW.match_id THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM public.validate_match_total_capacity(
+    p_match_id := NEW.match_id,
+    p_exclude_presence_id := CASE WHEN TG_OP = 'UPDATE' THEN NEW.id ELSE NULL END,
+    p_exclude_guest_id := NULL
+  );
+
+  RETURN NEW;
+END;
+$$;
+
+-- Trigger function for match_guests
+CREATE OR REPLACE FUNCTION public.enforce_capacity_on_match_guests()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_counts_as_active boolean;
+  v_was_active boolean;
+BEGIN
+  v_counts_as_active := (NEW.status = 'approved');
+
+  IF NOT v_counts_as_active THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    v_was_active := (OLD.status = 'approved' AND OLD.match_id = NEW.match_id);
+    IF v_was_active THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+
+  PERFORM public.validate_match_total_capacity(
+    p_match_id := NEW.match_id,
+    p_exclude_presence_id := NULL,
+    p_exclude_guest_id := CASE WHEN TG_OP = 'UPDATE' THEN NEW.id ELSE NULL END
+  );
+
+  RETURN NEW;
+END;
+$$;
+
+-- Create the triggers on both tables
+CREATE TRIGGER trg_enforce_capacity_match_presences
+BEFORE INSERT OR UPDATE OF match_id
+ON public.match_presences
+FOR EACH ROW
+EXECUTE FUNCTION public.enforce_capacity_on_match_presences();
+
+CREATE TRIGGER trg_enforce_capacity_match_guests
+BEFORE INSERT OR UPDATE OF match_id, status
+ON public.match_guests
+FOR EACH ROW
+EXECUTE FUNCTION public.enforce_capacity_on_match_guests();

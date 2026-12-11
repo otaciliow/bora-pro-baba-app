@@ -445,7 +445,7 @@ function AttendanceList({
                 <span className="text-muted-foreground">/{maxSlots}</span>
               </p>
               <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                confirmados (Linha)
+                confirmados
               </p>
             </div>
           </div>

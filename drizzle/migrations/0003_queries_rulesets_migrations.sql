@@ -178,11 +178,12 @@ ON public.match_guests
 FOR DELETE
 USING (true);
 
--- Central function for validating total capacity (athletes + approved visitors)
+-- Central function for validating outfield player capacity (outfield members + approved outfield guests)
 CREATE OR REPLACE FUNCTION public.validate_match_total_capacity(
   p_match_id uuid,
   p_exclude_presence_id uuid DEFAULT NULL,
-  p_exclude_guest_id uuid DEFAULT NULL
+  p_exclude_guest_id uuid DEFAULT NULL,
+  p_check_capacity boolean DEFAULT true
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -212,24 +213,29 @@ BEGIN
       USING ERRCODE = 'P0001';
   END IF;
 
-  IF v_max_players IS NOT NULL THEN
+  IF p_check_capacity AND v_max_players IS NOT NULL THEN
+    -- Count only outfield members (exclude goalkeepers)
     SELECT COUNT(*)
       INTO v_presences_count
-      FROM public.match_presences
-     WHERE match_id = p_match_id
-       AND (p_exclude_presence_id IS NULL OR id <> p_exclude_presence_id);
+      FROM public.match_presences mp
+      LEFT JOIN public.profiles pr ON pr.id = mp.user_id
+     WHERE mp.match_id = p_match_id
+       AND COALESCE(pr.primary_position, 'midfielder') <> 'goalkeeper'
+       AND (p_exclude_presence_id IS NULL OR mp.id <> p_exclude_presence_id);
 
+    -- Count only approved outfield guests (exclude goalkeepers)
     SELECT COUNT(*)
       INTO v_guests_count
-      FROM public.match_guests
-     WHERE match_id = p_match_id
-       AND status = 'approved'
-       AND (p_exclude_guest_id IS NULL OR id <> p_exclude_guest_id);
+      FROM public.match_guests mg
+     WHERE mg.match_id = p_match_id
+       AND mg.status = 'approved'
+       AND COALESCE(mg.position, 'midfielder') <> 'goalkeeper'
+       AND (p_exclude_guest_id IS NULL OR mg.id <> p_exclude_guest_id);
 
     v_total_count := v_presences_count + v_guests_count;
 
     IF v_total_count >= v_max_players THEN
-      RAISE EXCEPTION 'The total limit of % participants has been reached for this match.', v_max_players
+      RAISE EXCEPTION 'outfield_limit_reached: The total limit of % outfield participants has been reached for this match.', v_max_players
         USING ERRCODE = 'P0001';
     END IF;
   END IF;
@@ -243,15 +249,26 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_primary_position text;
+  v_is_outfield boolean;
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.match_id = NEW.match_id THEN
     RETURN NEW;
   END IF;
 
+  SELECT primary_position
+    INTO v_primary_position
+    FROM public.profiles
+   WHERE id = NEW.user_id;
+
+  v_is_outfield := (COALESCE(v_primary_position, 'midfielder') <> 'goalkeeper');
+
   PERFORM public.validate_match_total_capacity(
     p_match_id := NEW.match_id,
     p_exclude_presence_id := CASE WHEN TG_OP = 'UPDATE' THEN NEW.id ELSE NULL END,
-    p_exclude_guest_id := NULL
+    p_exclude_guest_id := NULL,
+    p_check_capacity := v_is_outfield
   );
 
   RETURN NEW;
@@ -269,15 +286,19 @@ DECLARE
   v_counts_as_active boolean;
   v_was_active boolean;
 BEGIN
-  v_counts_as_active := (NEW.status = 'approved');
-
-  IF NOT v_counts_as_active THEN
+  IF NEW.status <> 'approved' THEN
     RETURN NEW;
   END IF;
 
+  v_counts_as_active := (COALESCE(NEW.position, 'midfielder') <> 'goalkeeper');
+
   IF TG_OP = 'UPDATE' THEN
-    v_was_active := (OLD.status = 'approved' AND OLD.match_id = NEW.match_id);
-    IF v_was_active THEN
+    v_was_active := (
+      OLD.status = 'approved'
+      AND COALESCE(OLD.position, 'midfielder') <> 'goalkeeper'
+      AND OLD.match_id = NEW.match_id
+    );
+    IF v_was_active OR NOT v_counts_as_active THEN
       RETURN NEW;
     END IF;
   END IF;
@@ -285,7 +306,8 @@ BEGIN
   PERFORM public.validate_match_total_capacity(
     p_match_id := NEW.match_id,
     p_exclude_presence_id := NULL,
-    p_exclude_guest_id := CASE WHEN TG_OP = 'UPDATE' THEN NEW.id ELSE NULL END
+    p_exclude_guest_id := CASE WHEN TG_OP = 'UPDATE' THEN NEW.id ELSE NULL END,
+    p_check_capacity := v_counts_as_active
   );
 
   RETURN NEW;
@@ -300,7 +322,7 @@ FOR EACH ROW
 EXECUTE FUNCTION public.enforce_capacity_on_match_presences();
 
 CREATE TRIGGER trg_enforce_capacity_match_guests
-BEFORE INSERT OR UPDATE OF match_id, status
+BEFORE INSERT OR UPDATE OF match_id, status, position
 ON public.match_guests
 FOR EACH ROW
 EXECUTE FUNCTION public.enforce_capacity_on_match_guests();

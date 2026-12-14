@@ -283,6 +283,11 @@ export default function Admin() {
       toast.success(approve ? "Visitante aprovado para o baba! ⚽" : "Visitante recusado no baba ❌");
     },
     onError: (err: any) => {
+      if (err?.message?.includes("outfield_limit_reached")) {
+        toast.warning("Não foi possível aprovar: As vagas de linha já foram preenchidas!");
+        queryClient.invalidateQueries({ queryKey: ["match-participants"] });
+        return;
+      }
       toast.error(`Erro ao atualizar status do visitante: ${err.message}`);
     }
   })

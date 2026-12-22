@@ -11,7 +11,9 @@ export function formatDateToMonthLabel(dateString: string, fallback: string): st
   const [year, monthNum] = dateString.split("-");
   const yearNumber = Number(year);
   const monthNumber = Number(monthNum);
-  if (!Number.isInteger(yearNumber) || monthNumber < 1 || monthNumber > 12) return fallback;
+  if (!Number.isInteger(yearNumber) || !Number.isInteger(monthNumber) || monthNumber < 1 || monthNumber > 12) {
+    return fallback;
+  }
   const date = new Date(yearNumber, monthNumber - 1, 1);
   const monthName = date.toLocaleString("pt-BR", { month: "long" });
   return `${monthName.charAt(0).toUpperCase()}${monthName.slice(1)} ${year}`;

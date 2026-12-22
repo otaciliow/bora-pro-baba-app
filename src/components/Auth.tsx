@@ -175,7 +175,7 @@ function LoginForm() {
 }
 
 function SignupForm() {
-  const [mode, setMode] = useState<"create" | "join">("create");
+  const [mode, setMode] = useState<"create" | "join">("join");
   const [loading, setLoading] = useState(false);
   const [f, setF] = useState({
     group_name: "",
@@ -222,18 +222,19 @@ function SignupForm() {
         {/* Escolha visual do modo */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <ModeCard
-            active={mode === "create"}
-            onClick={() => setMode("create")}
-            icon={<Shield className="h-6 w-6" />}
-            title="Criar um Novo Baba"
-            desc="Você vira o admin e convida a galera"
-          />
-          <ModeCard
             active={mode === "join"}
             onClick={() => setMode("join")}
             icon={<KeyRound className="h-6 w-6" />}
             title="Entrar em um Baba Existente"
             desc="Use o código de convite do admin"
+          />
+          <ModeCard
+            active={mode === "create"}
+            // onClick={() => setMode("create")}
+            onClick={() => toast.warning("Modo desabilitado no momento!")}
+            icon={<Shield className="h-6 w-6" />}
+            title="Criar um Novo Baba"
+            desc="Você vira o admin e convida a galera"
           />
         </div>
 
@@ -299,7 +300,7 @@ function ModeCard({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-xl border-2 p-4 text-left transition-all ${
+      className={`rounded-xl border-2 p-4 text-left transition-all cursor-pointer ${
         active
           ? "border-primary bg-primary/10 shadow-lg shadow-primary/10"
           : "border-border bg-card hover:border-primary/40"

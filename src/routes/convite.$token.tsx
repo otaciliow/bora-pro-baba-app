@@ -37,20 +37,17 @@ function GuestInvite() {
   const { data: inviteData, isLoading } = useQuery({
     queryKey: ["guest-invite", token],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("guest_invites")
-        .select(`*, matches(*), profiles:created_by(name)`)
-        .eq("token", token)
-        .maybeSingle();
+      const { data, error } = await supabase.rpc("get_guest_invite", {
+        _token: token,
+      });
 
       if (error) throw error;
-      return data;
+      return data?.[0] ?? null;
     },
     enabled: !!token,
   });
 
-  const match = inviteData?.matches;
-  const hostName = inviteData?.profiles?.name || "Um mensalista";
+  const hostName = inviteData?.host_name || "Um mensalista";
 
   const addGuestMutation = useMutation({
     mutationFn: async ({ guestName, guestPos }: { guestName: string; guestPos: string }) => {
@@ -65,18 +62,13 @@ function GuestInvite() {
 
       const selectedPosition = dbPositionMap[guestPos] || "midfielder"
 
-      const { error } = await supabase
-        .from("match_guests")
-        .insert({
-          match_id: inviteData.match_id,
-          invited_by: inviteData.created_by,
-          name: guestName.trim(),
-          position: selectedPosition,
-          rating: 5.0,
-          status: "pending",
-        });
+      const { error } = await supabase.rpc("register_guest", {
+        _token: token,
+        _name: guestName.trim(),
+        _position: selectedPosition,
+      });
 
-        if (error) throw error;
+      if (error) throw error;
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["match-participants"] });
@@ -88,7 +80,12 @@ function GuestInvite() {
       });
     },
     onError: (err: any) => {
-      toast.error(`Erro ao entrar na lista: ${err.message}.`, {
+      const friendlyMessage = err.message?.includes("invalid invite")
+        ? "Convite inválido ou expirado."
+        : err.message?.includes("match closed")
+          ? "Esta partida já foi encerrada."
+          : err.message;
+      toast.error(`Erro ao entrar na lista: ${friendlyMessage}`, {
         description: "Entre em contato com o mensalista para mais informações."
       })
     }
@@ -100,7 +97,7 @@ function GuestInvite() {
     addGuestMutation.mutate({ guestName: name, guestPos: position });
   };
 
-  const matchDateFormatted = match?.match_date ? new Date(match.match_date).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }) : "";
+  const matchDateFormatted = inviteData?.match_date ? new Date(inviteData.match_date).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }) : "";
 
   if (isLoading) {
     return (
@@ -124,7 +121,7 @@ function GuestInvite() {
             Bora <span className="text-primary">pro</span> <span className="text-secondary">Baba</span>
           </span>
         </div>
-        {!inviteData || (match && !match.is_open) ? (
+        {!inviteData || !inviteData.is_open ? (
           <Card>
             <CardHeader>
               <CardTitle>Convite inválido ou expirado</CardTitle>
@@ -138,7 +135,7 @@ function GuestInvite() {
               <CardDescription>
                 <b className="text-foreground">{hostName}</b> te chamou para o próximo baba
                 {matchDateFormatted ? ` — ${matchDateFormatted}` : ""}
-                {match?.location ? `, ${match.location}` : ""}.
+                {inviteData.location ? `, ${inviteData.location}` : ""}.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">

@@ -172,7 +172,7 @@ export default function Admin() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-group"] });
-      toast.success("Valor da mensalidade atualzado! 💸")
+      toast.success("Valor da mensalidade atualizado! 💸")
     },
     onError: (err: any) => {
       toast.error(`Erro ao atualizar o valor da mensalidade: ${err.message}`);
@@ -280,7 +280,7 @@ export default function Admin() {
     onSuccess: (_, { approve }) => {
       queryClient.invalidateQueries({ queryKey: ["pending-guests"] });
       queryClient.invalidateQueries({ queryKey: ["match-participants"] });
-      toast.success(approve ? "Visitante aprovado para o baba! ⚽" : "Visitante recusado no baba ❌");
+      toast.success(approve ? "Visitante aprovado para o baba! ⚽" : "Visitante recusado no baba!");
     },
     onError: (err: any) => {
       if (err?.message?.includes("outfield_limit_reached")) {

@@ -75,8 +75,8 @@ function GuestInvite() {
       setDone((d) => [...d, variables.guestName]);
       setName("");
       setPosition("");
-      toast.success("Presença confirmada!", {
-        description: `${variables.guestName} entrou na lista do baba.`
+      toast.success("Pedido enviado!", {
+        description: `${variables.guestName} entrou na lista de espera dos visitantes. Aguardando a aprovação dos diretores.`
       });
     },
     onError: (err: any) => {
@@ -177,7 +177,7 @@ function GuestInvite() {
                   {done.map((n, i) => (
                     <p key={i} className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-primary" />
-                      {n} está na lista do baba!
+                      {n} está na lista de visitantes do baba!
                     </p>
                   ))}
                   <p className="text-xs text-muted-foreground">Quer incluir mais alguém? É só preencher de novo.</p>
